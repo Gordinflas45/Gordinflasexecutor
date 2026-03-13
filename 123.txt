@@ -1,0 +1,214 @@
+-- // CARGADOR DE LIBRERÍA // --
+local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+
+-- // CONFIGURACIÓN GLOBAL // --
+getgenv().Gordinflas_Config = {
+    Combat = {
+        Aimbot = false,
+        Smoothness = 0.05,
+        ShowFOV = true,
+        FOV_Radius = 120,
+        TargetPart = "Head",
+        AimKey = Enum.UserInputType.MouseButton2
+    },
+    Visuals = {
+        Enabled = false,
+        Boxes = true,
+        Names = true,
+        Skeletons = false,
+        Thickness = 2.5, -- Grosor aumentado
+        Color = Color3.fromRGB(0, 255, 150)
+    },
+    Settings = {
+        MenuKey = Enum.KeyCode.RightControl
+    }
+}
+
+-- // SERVICIOS // --
+local UIS = game:GetService("UserInputService")
+local RS = game:GetService("RunService")
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+-- // DIBUJO DE FOV // --
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 1.5
+FOVCircle.Visible = false
+
+-- // SISTEMA DE ESP MEJORADO // --
+local ESP_Objects = {}
+
+local function CreateLine()
+    local L = Drawing.new("Line")
+    L.Thickness = 1.5
+    L.Transparency = 1
+    L.Visible = false
+    return L
+end
+
+local function CreateESP(Player)
+    local Objects = {
+        Box = Drawing.new("Square"),
+        Name = Drawing.new("Text"),
+        -- Esqueleto Completo (Líneas para conectar huesos)
+        Skeleton = {
+            HeadToTorso = CreateLine(),
+            TorsoToLeftArm = CreateLine(),
+            TorsoToRightArm = CreateLine(),
+            TorsoToLeftLeg = CreateLine(),
+            TorsoToRightLeg = CreateLine()
+        }
+    }
+    Objects.Box.Filled = false
+    Objects.Name.Size = 14
+    Objects.Name.Center = true
+    Objects.Name.Outline = true
+    ESP_Objects[Player] = Objects
+end
+
+-- // LÓGICA DE AIMBOT // --
+local function GetClosestTarget()
+    local Target = nil
+    local ShortestDistance = getgenv().Gordinflas_Config.Combat.FOV_Radius
+    for _, Player in pairs(Players:GetPlayers()) do
+        if Player ~= LocalPlayer and Player.Character and Player.Character:FindFirstChild(getgenv().Gordinflas_Config.Combat.TargetPart) then
+            local Part = Player.Character[getgenv().Gordinflas_Config.Combat.TargetPart]
+            local Pos, OnScreen = Camera:WorldToViewportPoint(Part.Position)
+            if OnScreen then
+                local Distance = (Vector2.new(Pos.X, Pos.Y) - Vector2.new(UIS:GetMouseLocation().X, UIS:GetMouseLocation().Y)).Magnitude
+                if Distance < ShortestDistance then
+                    ShortestDistance = Distance
+                    Target = Part
+                end
+            end
+        end
+    end
+    return Target
+end
+
+-- // INTERFAZ DE USUARIO // --
+local Window = Fluent:CreateWindow({
+    Title = "GORDINFLAS EXECUTOR",
+    SubTitle = "v1.8 PRO BUILD",
+    TabWidth = 160, Size = UDim2.fromOffset(580, 460),
+    Acrylic = true, Theme = "Dark", MinimizeKey = Enum.KeyCode.RightControl
+})
+
+local Tabs = {
+    Combat = Window:AddTab({ Title = "Combate", Icon = "target" }),
+    Visuals = Window:AddTab({ Title = "Visuales", Icon = "eye" }),
+    Settings = Window:AddTab({ Title = "Settings", Icon = "settings" })
+}
+
+-- [[ SECCIÓN AIMBOT ]]
+Tabs.Combat:AddToggle("AimT", {Title = "Habilitar Aimbot", Default = false}):OnChanged(function(v) getgenv().Gordinflas_Config.Combat.Aimbot = v end)
+Tabs.Combat:AddSlider("SmoothS", {Title = "Smoothness", Default = 0.05, Min = 0.01, Max = 1, Rounding = 2, Callback = function(v) getgenv().Gordinflas_Config.Combat.Smoothness = v end})
+Tabs.Combat:AddToggle("FOVT", {Title = "Mostrar FOV", Default = true}):OnChanged(function(v) getgenv().Gordinflas_Config.Combat.ShowFOV = v end)
+Tabs.Combat:AddSlider("FOVR", {Title = "Radio del FOV", Default = 120, Min = 30, Max = 800, Rounding = 0, Callback = function(v) getgenv().Gordinflas_Config.Combat.FOV_Radius = v end})
+Tabs.Combat:AddDropdown("PartD", {Title = "Objetivo", Values = {"Head", "HumanoidRootPart"}, Default = "Head", Callback = function(v) getgenv().Gordinflas_Config.Combat.TargetPart = v end})
+Tabs.Combat:AddKeybind("AimBind", {Title = "Tecla Aimbot", Mode = "Hold", Default = "MouseButton2", ChangedCallback = function(v) getgenv().Gordinflas_Config.Combat.AimKey = v end})
+
+-- [[ SECCIÓN VISUAL ]]
+Tabs.Visuals:AddToggle("ESPT", {Title = "Habilitar Visuales", Default = false}):OnChanged(function(v) getgenv().Gordinflas_Config.Visuals.Enabled = v end)
+Tabs.Visuals:AddToggle("BoxT", {Title = "Boxes", Default = true}):OnChanged(function(v) getgenv().Gordinflas_Config.Visuals.Boxes = v end)
+Tabs.Visuals:AddToggle("NameT", {Title = "Nombres", Default = true}):OnChanged(function(v) getgenv().Gordinflas_Config.Visuals.Names = v end)
+Tabs.Visuals:AddToggle("SkelT", {Title = "Esqueleto Completo", Default = false}):OnChanged(function(v) getgenv().Gordinflas_Config.Visuals.Skeletons = v end)
+Tabs.Visuals:AddColorpicker("ESPCol", {Title = "Color", Default = Color3.fromRGB(0, 255, 150), Callback = function(v) getgenv().Gordinflas_Config.Visuals.Color = v end})
+
+-- [[ SECCIÓN SETTINGS ]]
+-- FIX: Forzar la tecla de cerrado
+local Keybind = Tabs.Settings:AddKeybind("MenuBind", {
+    Title = "Tecla del Menú",
+    Default = "RightControl",
+    ChangedCallback = function(NewKey)
+        Window.MinimizeKey = NewKey
+    end
+})
+
+Tabs.Settings:AddButton({Title = "Guardar Configuración", Callback = function()
+    writefile("Gordinflas_v1.8.json", HttpService:JSONEncode(getgenv().Gordinflas_Config))
+    Fluent:Notify({Title = "Settings", Content = "Configuración guardada."})
+end})
+
+-- // LOOP DE RENDERIZADO // --
+RS.RenderStepped:Connect(function()
+    FOVCircle.Visible = getgenv().Gordinflas_Config.Combat.ShowFOV and getgenv().Gordinflas_Config.Combat.Aimbot
+    FOVCircle.Radius = getgenv().Gordinflas_Config.Combat.FOV_Radius
+    FOVCircle.Position = UIS:GetMouseLocation()
+
+    -- Aimbot Logic
+    if getgenv().Gordinflas_Config.Combat.Aimbot then
+        local key = getgenv().Gordinflas_Config.Combat.AimKey
+        if (tostring(key):find("MouseButton") and UIS:IsMouseButtonPressed(key)) or UIS:IsKeyDown(key) then
+            local target = GetClosestTarget()
+            if target then
+                Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, target.Position), getgenv().Gordinflas_Config.Combat.Smoothness)
+            end
+        end
+    end
+
+    -- Visuals Logic (ESP & Skeleton)
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            if not ESP_Objects[player] then CreateESP(player) end
+            local obj = ESP_Objects[player]
+            local char = player.Character
+            
+            if getgenv().Gordinflas_Config.Visuals.Enabled and char and char:FindFirstChild("HumanoidRootPart") and char:FindFirstChild("Head") then
+                local hrp = char.HumanoidRootPart
+                local head = char.Head
+                local pos, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+                
+                if onScreen then
+                    local color = getgenv().Gordinflas_Config.Visuals.Color
+                    -- Box
+                    obj.Box.Visible = getgenv().Gordinflas_Config.Visuals.Boxes
+                    obj.Box.Size = Vector2.new(2500/pos.Z, 3500/pos.Z)
+                    obj.Box.Position = Vector2.new(pos.X - obj.Box.Size.X/2, pos.Y - obj.Box.Size.Y/2)
+                    obj.Box.Color = color
+                    obj.Box.Thickness = 2.5 -- Grosor reparado
+                    
+                    -- Name
+                    obj.Name.Visible = getgenv().Gordinflas_Config.Visuals.Names
+                    obj.Name.Text = player.Name
+                    obj.Name.Position = Vector2.new(pos.X, pos.Y - (obj.Box.Size.Y/2) - 15)
+                    
+                    -- Skeleton (Reparado)
+                    local showSkel = getgenv().Gordinflas_Config.Visuals.Skeletons
+                    local function getVPoint(partName)
+                        local p = char:FindFirstChild(partName)
+                        return p and Camera:WorldToViewportPoint(p.Position)
+                    end
+
+                    local headV = getVPoint("Head")
+                    local lArmV = getVPoint("Left Arm") or getVPoint("LeftUpperArm")
+                    local rArmV = getVPoint("Right Arm") or getVPoint("RightUpperArm")
+                    local lLegV = getVPoint("Left Leg") or getVPoint("LeftUpperLeg")
+                    local rLegV = getVPoint("Right Leg") or getVPoint("RightUpperLeg")
+
+                    local function drawS(line, p1, p2)
+                        if showSkel and p1 and p2 then
+                            line.Visible = true; line.From = Vector2.new(p1.X, p1.Y); line.To = Vector2.new(p2.X, p2.Y); line.Color = color
+                        else line.Visible = false end
+                    end
+
+                    drawS(obj.Skeleton.HeadToTorso, headV, pos)
+                    drawS(obj.Skeleton.TorsoToLeftArm, pos, lArmV)
+                    drawS(obj.Skeleton.TorsoToRightArm, pos, rArmV)
+                    drawS(obj.Skeleton.TorsoToLeftLeg, pos, lLegV)
+                    drawS(obj.Skeleton.TorsoToRightLeg, pos, rLegV)
+                else
+                    obj.Box.Visible = false; obj.Name.Visible = false
+                    for _, l in pairs(obj.Skeleton) do l.Visible = false end
+                end
+            else
+                obj.Box.Visible = false; obj.Name.Visible = false
+                if obj.Skeleton then for _, l in pairs(obj.Skeleton) do l.Visible = false end end
+            end
+        end
+    end
+end)
+
+Window:SelectTab(1)
